@@ -14,7 +14,28 @@
       "Bash(yarn -v)",
       "Bash(corepack --version)",
       "Bash(yarn install *)",
-      "Bash(yarn add *)"
+      "Bash(yarn add *)",
+      "Bash(echo \"# Lens\")",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git remote *)",
+      "Bash(curl -sI --max-time 10 https://docs.opencv.org/4.x/opencv.js)",
+      "Bash(curl -sI --max-time 10 https://docs.opencv.org/4.9.0/opencv.js)",
+      "Bash(curl -sI --max-time 10 https://docs.opencv.org/4.13.0/opencv.js)",
+      "Bash(curl -s --max-time 15 -o /tmp/test_opencv2.js -w \"HTTP:%{http_code} SIZE:%{size_download}\\\\n\" -A \"Mozilla/5.0 \\(Windows NT 10.0; Win64; x64\\) AppleWebKit/537.36 \\(KHTML, like Gecko\\) Chrome/125.0.0.0 Safari/537.36\" -H \"Accept: */*\" https://docs.opencv.org/4.13.0/opencv.js)",
+      "Bash(curl -sI --max-time 15 https://cdn.jsdelivr.net/npm/@techstark/opencv-js/dist/opencv.js)",
+      "Bash(curl -s --max-time 20 -o /tmp/opencv_techstark.js -w \"HTTP:%{http_code} SIZE:%{size_download}\\\\n\" https://cdn.jsdelivr.net/npm/@techstark/opencv-js/dist/opencv.js)",
+      "Bash(tasklist //FI \"IMAGENAME eq node.exe\")",
+      "Bash(wmic process *)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill //PID 21200 //F)",
+      "Bash(grep -o \"typeof cv[^;]\\\\{0,80\\\\}\" /tmp/opencv_techstark.js)",
+      "Bash(grep -o \"var Module[^;]\\\\{0,80\\\\}\" /tmp/opencv_techstark.js)",
+      "Bash(grep -o \"factory\\(\\){[^}]\\\\{0,200\\\\}\" /tmp/opencv_techstark.js)",
+      "Bash(grep -a -o \"typeof cv[^;]\\\\{0,100\\\\}\" /tmp/opencv_techstark.js)",
+      "Bash(grep -a -o \"var Module[^;]\\\\{0,150\\\\}\" /tmp/opencv_techstark.js)",
+      "Bash(grep -a -o \"return Module[^;]\\\\{0,60\\\\}\" /tmp/opencv_techstark.js)",
+      "WebFetch(domain:raw.githubusercontent.com)"
     ]
   }
 }

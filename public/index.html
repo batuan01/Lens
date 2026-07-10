@@ -260,6 +260,22 @@
     padding: 24px 24px max(24px, env(safe-area-inset-bottom));
     display: flex; align-items: center; justify-content: center; gap: 20px;
   }
+  .camera-frame-overlay {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .camera-debug-overlay {
+    position: absolute; z-index: 3;
+    top: max(64px, calc(env(safe-area-inset-top) + 48px)); left: 8px; right: 8px;
+    background: rgba(0,0,0,.65); color: #4ADE80;
+    font: 10.5px/1.4 'SFMono-Regular', Consolas, Menlo, monospace;
+    padding: 6px 8px; border-radius: 8px;
+    white-space: pre-wrap; pointer-events: none;
+    max-height: 30vh; overflow: hidden;
+  }
+  .camera-debug-overlay:empty { display: none; }
   .shutter-btn {
     width: 70px; height: 70px; border-radius: 50%;
     background: #fff;
@@ -576,6 +592,7 @@
   <video id="cameraVideo" autoplay playsinline muted class="camera-fullscreen-media"></video>
   <img id="cameraPreviewFull" alt="Ảnh vừa chụp" class="camera-fullscreen-media" style="display:none;" />
   <canvas id="cameraCanvas" style="display:none;"></canvas>
+  <canvas id="cameraFrameOverlay" class="camera-frame-overlay"></canvas>
 
   <div class="camera-overlay-top">
     <button type="button" class="camera-icon-btn" id="cameraCloseBtn" aria-label="Đóng camera">
@@ -584,6 +601,7 @@
   </div>
 
   <div class="camera-hint-overlay" id="cameraHint" role="status" aria-live="polite"></div>
+  <div id="cameraDebug" class="camera-debug-overlay"></div>
 
   <div class="camera-overlay-bottom" id="captureControls">
     <button type="button" class="shutter-btn" id="captureBtn" aria-label="Chụp ảnh"></button>
@@ -606,6 +624,8 @@ const els = {
   cameraVideo: document.getElementById('cameraVideo'),
   cameraPreviewFull: document.getElementById('cameraPreviewFull'),
   cameraCanvas: document.getElementById('cameraCanvas'),
+  cameraFrameOverlay: document.getElementById('cameraFrameOverlay'),
+  cameraDebug: document.getElementById('cameraDebug'),
   cameraCloseBtn: document.getElementById('cameraCloseBtn'),
   captureBtn: document.getElementById('captureBtn'),
   retakeBtn: document.getElementById('retakeBtn'),
@@ -651,6 +671,355 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 let cameraStream = null;
 let capturedBlob = null;
 
+// --- Real-time product edge detection (OpenCV.js) ---------------------------
+// Loads OpenCV.js lazily (only once the camera tab is first opened) and runs a
+// lightweight Canny-edge + contour-fit loop over the live video to draw green
+// corner brackets that hug the product's real edges, instead of a fixed guide.
+const overlayCtx = els.cameraFrameOverlay.getContext('2d');
+let cvReady = false;
+let cvLoadStarted = false;
+let detectionRafId = null;
+let detectionTimer = null;
+let smoothedQuad = null; // [{x,y} TL, TR, BR, BL] in overlay CSS px, or null
+let missedFrames = 0;
+const MAX_MISSED_FRAMES = 2; // ~440ms grace period before a stale lock clears
+let dilateKernel = null;
+let cvStatus = 'chưa tải'; // shown in the on-screen debug panel
+
+function markCvReady(resolvedCv) {
+  window.cv = resolvedCv; // replace the placeholder (Promise or unready Module) with the real thing
+  if (cvReady) return;
+  cvReady = true;
+  dilateKernel = cv.Mat.ones(3, 3, cv.CV_8U);
+  cvStatus = 'sẵn sàng';
+  if (!els.cameraOverlay.hidden) {
+    els.cameraHint.textContent = 'Đã bật nhận diện biên dạng — đưa sản phẩm vào khung.';
+  }
+}
+
+// window.cv from this build is EITHER the ready Module object OR a Promise
+// that resolves to it, depending on whether WASM finished instantiating
+// synchronously (in real browsers it never does, so it's always the Promise
+// case) — this mirrors the library's own documented ready-detection helper.
+async function waitForCv(cvModule) {
+  if (cvModule instanceof Promise) return cvModule;
+  if (cvModule.Mat) return cvModule;
+  await new Promise(resolve => { cvModule.onRuntimeInitialized = resolve; });
+  return cvModule;
+}
+
+function loadOpenCv() {
+  if (cvLoadStarted) return;
+  cvLoadStarted = true;
+  cvStatus = 'đang tải opencv.js…';
+  const script = document.createElement('script');
+  script.src = '/vendor/opencv/opencv.js';
+  script.onload = () => {
+    if (!window.cv) {
+      cvStatus = 'LỖI: script tải xong nhưng không thấy window.cv';
+      console.warn(cvStatus);
+      return;
+    }
+    cvStatus = 'đang khởi tạo WASM…';
+    waitForCv(window.cv)
+      .then(markCvReady)
+      .catch(err => {
+        cvStatus = 'LỖI khởi tạo: ' + err.message;
+        console.warn('OpenCV.js không sẵn sàng:', err);
+      });
+  };
+  script.onerror = () => {
+    cvStatus = 'LỖI: không tải được /vendor/opencv/opencv.js (network)';
+    console.warn(cvStatus);
+  };
+  document.head.appendChild(script);
+}
+
+// cv.RotatedRect.points() already returns the 4 corners walking the actual
+// rectangle's perimeter in order (adjacent points really are adjacent
+// corners) — it only needs a consistent starting corner across frames so the
+// smoothing average doesn't blend mismatched corners. Picking the start by a
+// sum/diff heuristic (the classic "order_points" trick for arbitrary point
+// sets) instead BREAKS that adjacency for many rotation angles and produces
+// a self-crossing "bowtie" quad — which is what drew the crooked/crossed
+// brackets. Rotating the array to start at the topmost point preserves the
+// true adjacency.
+function normalizeQuadStart(pts) {
+  let startIdx = 0;
+  for (let i = 1; i < 4; i++) {
+    const higher = pts[i].y < pts[startIdx].y - 0.5;
+    const sameRowMoreLeft = Math.abs(pts[i].y - pts[startIdx].y) <= 0.5 && pts[i].x < pts[startIdx].x;
+    if (higher || sameRowMoreLeft) startIdx = i;
+  }
+  return [0, 1, 2, 3].map(i => pts[(startIdx + i) % 4]);
+}
+
+// Reads the 4 corners out of a cv.RotatedRect regardless of whether the
+// binding returns an array of {x,y} points or a flat [x0,y0,x1,y1,...] array.
+function rotatedRectCorners(rotatedRect) {
+  const raw = cv.RotatedRect.points(rotatedRect);
+  const pts = [];
+  for (let i = 0; i < 4; i++) {
+    const p = raw[i];
+    pts.push(p && typeof p === 'object' ? { x: p.x, y: p.y } : { x: raw[i * 2], y: raw[i * 2 + 1] });
+  }
+  return normalizeQuadStart(pts);
+}
+
+// Reduces a cv.RotatedRect angle (degrees) to how far it sits from the
+// nearest axis-aligned orientation, in (-45, 45].
+function angleOffsetFromAxis(angleDeg) {
+  let a = ((angleDeg % 90) + 90) % 90;
+  if (a > 45) a -= 90;
+  return a;
+}
+
+// Runs Canny on each of the R/G/B channels separately and ORs the results.
+// A single grayscale Canny goes blind whenever the object differs from its
+// background in hue/saturation but not in luminance (e.g. a red strawberry
+// against green foliage can have nearly identical grayscale brightness) —
+// combining per-channel edges catches those cases too.
+function computeColorEdges(src) {
+  const channels = new cv.MatVector();
+  cv.split(src, channels);
+  const combined = cv.Mat.zeros(src.rows, src.cols, cv.CV_8U);
+  for (let i = 0; i < 3; i++) {
+    const ch = channels.get(i);
+    cv.GaussianBlur(ch, ch, new cv.Size(5, 5), 0);
+    const edge = new cv.Mat();
+    cv.Canny(ch, edge, 40, 120);
+    cv.bitwise_or(combined, edge, combined);
+    edge.delete();
+    ch.delete();
+  }
+  channels.delete();
+  return combined;
+}
+
+// Finds the largest contour in a downscaled video frame and returns its
+// minimum-area bounding box (4 ordered corners, in that frame's pixel space).
+// Uses a rotated bounding box rather than requiring a perfect 4-point polygon
+// match, so it also tracks round/irregular products (bottles, cans, fruit),
+// not just flat rectangular packaging.
+function findLargestObjectBox(procCanvas, debugInfo) {
+  const src = cv.imread(procCanvas);
+  const edges = computeColorEdges(src);
+  cv.dilate(edges, edges, dilateKernel, new cv.Point(-1, -1), 2);
+
+  const contours = new cv.MatVector();
+  const hierarchy = new cv.Mat();
+  cv.findContours(edges, contours, hierarchy, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE);
+
+  const frameArea = procCanvas.width * procCanvas.height;
+  const numContours = contours.size();
+  const areaFractions = [];
+  let bestCnt = null;
+  let bestArea = 0;
+  for (let i = 0; i < numContours; i++) {
+    const cnt = contours.get(i);
+    const area = cv.contourArea(cnt);
+    areaFractions.push(area / frameArea);
+    if (area > bestArea && area >= frameArea * 0.03 && area <= frameArea * 0.92) {
+      bestArea = area;
+      if (bestCnt) bestCnt.delete();
+      bestCnt = cnt.clone();
+    }
+    cnt.delete();
+  }
+
+  if (debugInfo) {
+    debugInfo.numContours = numContours;
+    debugInfo.topAreaFractions = areaFractions.sort((a, b) => b - a).slice(0, 5).map(f => f.toFixed(3));
+  }
+
+  let pts = null;
+  if (bestCnt) {
+    const rotatedRect = cv.minAreaRect(bestCnt);
+    if (Math.abs(angleOffsetFromAxis(rotatedRect.angle)) < 6) {
+      // Small tilt is almost always contour noise, not a genuinely rotated
+      // product — snap to a straight box so it doesn't look crooked.
+      const r = cv.boundingRect(bestCnt);
+      pts = [
+        { x: r.x, y: r.y }, { x: r.x + r.width, y: r.y },
+        { x: r.x + r.width, y: r.y + r.height }, { x: r.x, y: r.y + r.height },
+      ];
+    } else {
+      pts = rotatedRectCorners(rotatedRect);
+    }
+    bestCnt.delete();
+  }
+
+  src.delete(); edges.delete();
+  contours.delete(); hierarchy.delete();
+
+  return pts;
+}
+
+// Maps a point from the downscaled processing-canvas space to the overlay's
+// CSS pixel space, accounting for the video's object-fit: cover crop.
+function mapProcPointToOverlay(pt, video, procCanvas, overlay) {
+  const scaleToVideo = video.videoWidth / procCanvas.width;
+  const vx = pt.x * scaleToVideo;
+  const vy = pt.y * scaleToVideo;
+  const cover = Math.max(overlay.width / video.videoWidth, overlay.height / video.videoHeight);
+  const offsetX = (overlay.width - video.videoWidth * cover) / 2;
+  const offsetY = (overlay.height - video.videoHeight * cover) / 2;
+  return { x: vx * cover + offsetX, y: vy * cover + offsetY };
+}
+
+function drawCornerBracket(ctx, corner, prev, next, armLen) {
+  const toArm = (from, to) => {
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const arm = Math.min(armLen, len * 0.4);
+    return { x: from.x + (dx / len) * arm, y: from.y + (dy / len) * arm };
+  };
+  const a1 = toArm(corner, prev);
+  const a2 = toArm(corner, next);
+  ctx.beginPath();
+  ctx.moveTo(a1.x, a1.y);
+  ctx.lineTo(corner.x, corner.y);
+  ctx.lineTo(a2.x, a2.y);
+  ctx.stroke();
+}
+
+// confidence: 1 = actively tracking this tick, fading toward 0 as detections
+// are missed (so a stale lock visibly fades out instead of staying full-bright
+// green as if it were still confidently tracking the object).
+function drawFrameOverlay(quad, confidence) {
+  const canvas = els.cameraFrameOverlay;
+  overlayCtx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!quad) return;
+
+  const edgeLens = quad.map((p, i) => Math.hypot(p.x - quad[(i + 1) % 4].x, p.y - quad[(i + 1) % 4].y));
+  const armLen = Math.max(18, Math.min(36, Math.min(...edgeLens) * 0.3));
+  const tracking = confidence > 0;
+
+  overlayCtx.lineWidth = tracking ? 4 : 3;
+  overlayCtx.lineCap = 'round';
+  overlayCtx.lineJoin = 'round';
+  overlayCtx.strokeStyle = tracking ? `rgba(34,197,94,${0.4 + confidence * 0.6})` : 'rgba(255,255,255,.55)';
+  overlayCtx.shadowColor = tracking ? `rgba(34,197,94,${confidence * 0.6})` : 'transparent';
+  overlayCtx.shadowBlur = tracking ? 8 * confidence : 0;
+
+  quad.forEach((corner, i) => {
+    const prev = quad[(i + 3) % 4];
+    const next = quad[(i + 1) % 4];
+    drawCornerBracket(overlayCtx, corner, prev, next, armLen);
+  });
+}
+
+function defaultGuideQuad(canvas) {
+  const w = canvas.width * 0.62;
+  const h = canvas.height * 0.44;
+  const x = (canvas.width - w) / 2;
+  const y = (canvas.height - h) / 2;
+  return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+}
+
+function syncOverlayCanvasSize() {
+  const rect = els.cameraFrameOverlay.getBoundingClientRect();
+  els.cameraFrameOverlay.width = rect.width;
+  els.cameraFrameOverlay.height = rect.height;
+}
+
+function renderDebugPanel(video, procCanvas, debugInfo) {
+  const lines = [
+    `cv: ${cvStatus}`,
+    video.videoWidth ? `video: ${video.videoWidth}x${video.videoHeight}` : 'video: (chưa có khung hình)',
+  ];
+  if (procCanvas) lines.push(`proc: ${procCanvas.width}x${procCanvas.height}`);
+  if (debugInfo.error) {
+    lines.push(`LỖI: ${debugInfo.error}`);
+  } else if (typeof debugInfo.numContours === 'number') {
+    lines.push(`contours: ${debugInfo.numContours}`);
+    lines.push(`top area%: ${(debugInfo.topAreaFractions || []).join(', ') || '(none)'}`);
+    lines.push(`box: ${debugInfo.foundBox ? 'CÓ' : 'không'}`);
+  }
+  els.cameraDebug.textContent = lines.join('\n');
+}
+
+function runDetectionTick() {
+  const video = els.cameraVideo;
+  if (!cvReady || !video.videoWidth) {
+    renderDebugPanel(video, null, {});
+    return;
+  }
+
+  const procCanvas = runDetectionTick._procCanvas || (runDetectionTick._procCanvas = document.createElement('canvas'));
+  const procWidth = 360;
+  procCanvas.width = procWidth;
+  procCanvas.height = Math.round(procWidth * video.videoHeight / video.videoWidth);
+  const pctx = procCanvas.getContext('2d');
+  pctx.drawImage(video, 0, 0, procCanvas.width, procCanvas.height);
+
+  let quad = null;
+  const debugInfo = {};
+  try {
+    quad = findLargestObjectBox(procCanvas, debugInfo);
+    debugInfo.foundBox = !!quad;
+  } catch (err) {
+    debugInfo.error = err.message;
+    console.warn('Lỗi khi phân tích biên dạng sản phẩm:', err);
+  }
+  renderDebugPanel(video, procCanvas, debugInfo);
+
+  if (quad) {
+    missedFrames = 0;
+    const mapped = quad.map(pt => mapProcPointToOverlay(pt, video, procCanvas, els.cameraFrameOverlay));
+    if (!smoothedQuad) {
+      smoothedQuad = mapped;
+    } else {
+      const alpha = 0.35;
+      smoothedQuad = smoothedQuad.map((p, i) => ({
+        x: p.x + (mapped[i].x - p.x) * alpha,
+        y: p.y + (mapped[i].y - p.y) * alpha,
+      }));
+    }
+  } else {
+    missedFrames++;
+    if (missedFrames > MAX_MISSED_FRAMES) smoothedQuad = null;
+  }
+}
+
+function detectionLoop() {
+  const canvas = els.cameraFrameOverlay;
+  if (smoothedQuad) {
+    const confidence = 1 - missedFrames / (MAX_MISSED_FRAMES + 1);
+    drawFrameOverlay(smoothedQuad, confidence);
+  } else {
+    drawFrameOverlay(defaultGuideQuad(canvas), 0);
+  }
+  detectionRafId = requestAnimationFrame(detectionLoop);
+}
+
+let edgeDetectionActive = false;
+
+function startEdgeDetection() {
+  loadOpenCv();
+  syncOverlayCanvasSize();
+  if (!edgeDetectionActive) {
+    edgeDetectionActive = true;
+    window.addEventListener('resize', syncOverlayCanvasSize);
+  }
+  if (!detectionRafId) detectionLoop();
+  if (!detectionTimer) detectionTimer = setInterval(runDetectionTick, 220);
+}
+
+function stopEdgeDetection() {
+  if (detectionRafId) { cancelAnimationFrame(detectionRafId); detectionRafId = null; }
+  if (detectionTimer) { clearInterval(detectionTimer); detectionTimer = null; }
+  if (edgeDetectionActive) {
+    edgeDetectionActive = false;
+    window.removeEventListener('resize', syncOverlayCanvasSize);
+  }
+  smoothedQuad = null;
+  missedFrames = 0;
+  overlayCtx.clearRect(0, 0, els.cameraFrameOverlay.width, els.cameraFrameOverlay.height);
+  els.cameraDebug.textContent = '';
+}
+// -----------------------------------------------------------------------------
+
 function renderCameraSummaryIdle() {
   els.cameraSummary.innerHTML = `
     <p class="hint" style="margin:0 0 10px;">Chưa có ảnh nào được chụp.</p>
@@ -680,6 +1049,7 @@ function showLiveView() {
   els.cameraPreviewFull.style.display = 'none';
   els.captureControls.style.display = 'flex';
   els.confirmControls.style.display = 'none';
+  startEdgeDetection();
 }
 
 function showConfirmView() {
@@ -687,6 +1057,7 @@ function showConfirmView() {
   els.cameraPreviewFull.style.display = 'block';
   els.captureControls.style.display = 'none';
   els.confirmControls.style.display = 'flex';
+  stopEdgeDetection();
 }
 
 async function openCameraOverlay() {
@@ -716,6 +1087,7 @@ function stopCamera() {
 
 function closeCameraOverlay() {
   stopCamera();
+  stopEdgeDetection();
   els.cameraOverlay.hidden = true;
   document.body.style.overflow = '';
 }

@@ -22,6 +22,7 @@ let uploadCounter = 0;
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/vendor/opencv', express.static(path.join(__dirname, 'node_modules/@techstark/opencv-js/dist')));
 
 app.get('/uploads/:id', (req, res) => {
   const item = uploadedImages.get(req.params.id);
