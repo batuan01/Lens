@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Google Lens API Tester (SerpApi)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+    /* Light theme */
+    --bg: #F8FAFC;
+    --card: #FFFFFF;
+    --card-2: #F1F5F9;
+    --border: #E2E8F0;
+    --text: #0F172A;
+    --muted: #64748B;
+    --accent: #059669;
+    --accent-strong: #047857;
+    --accent-hover: #059669;
+    --on-accent: #FFFFFF;
+    --danger: #DC2626;
+    --success: #16A34A;
+    --focus-ring: #047857;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 1px rgba(15, 23, 42, .04);
+    --shadow-md: 0 4px 12px rgba(15, 23, 42, .08);
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #020617;
+      --card: #0F172A;
+      --card-2: #1A1E2F;
+      --border: #334155;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --accent: #22C55E;
+      --accent-strong: #22C55E;
+      --accent-hover: #16A34A;
+      --on-accent: #052E17;
+      --danger: #F87171;
+      --success: #4ADE80;
+      --focus-ring: #4ADE80;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, .45);
+    }
+  }
+
+  * { box-sizing: border-box; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    padding: 20px 16px 60px;
+    line-height: 1.5;
+  }
+
+  .wrap { max-width: 880px; margin: 0 auto; }
+
+  .page-header { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .page-header .icon-badge {
+    width: 40px; height: 40px; border-radius: var(--radius-sm);
+    background: var(--card-2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--accent); flex-shrink: 0;
+  }
+  h1 { font-size: 21px; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+  .subtitle { color: var(--muted); margin: 6px 0 24px; font-size: 14px; }
+  .subtitle strong { color: var(--text); }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+
+  fieldset { border: none; padding: 0; margin: 0 0 20px; }
+  fieldset:last-of-type { margin-bottom: 0; }
+
+  details.advanced-details { margin: 0 0 20px; }
+  details.advanced-details .advanced-body { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border); }
+  details.advanced-details .advanced-body label:first-child { margin-top: 0; }
+  legend {
+    font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--muted); padding: 0 0 10px; width: 100%;
+  }
+
+  label {
+    display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; margin-top: 14px;
+  }
+  label:first-child, fieldset > label:first-of-type { margin-top: 0; }
+
+  .field-label {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
+  input[type=text], input[type=password] {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    font-size: 14px;
+    font-family: var(--font);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  input[type=text]:hover, input[type=password]:hover { border-color: var(--muted); }
+  input[type=text]:focus-visible, input[type=password]:focus-visible,
+  input[type=text]:focus, input[type=password]:focus {
+    outline: none;
+    border-color: var(--focus-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 25%, transparent);
+  }
+
+  select {
+    width: 100%;
+    padding: 10px 36px 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    font-size: 14px;
+    font-family: var(--font);
+    cursor: pointer;
+    appearance: none; -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M6 9l6 6 6-6' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  select:hover { border-color: var(--muted); }
+  select:focus-visible, select:focus {
+    outline: none;
+    border-color: var(--focus-ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 25%, transparent);
+  }
+
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .row > div { flex: 1; min-width: 160px; }
+
+  .tabs { display: flex; gap: 6px; padding: 4px; background: var(--card-2); border-radius: var(--radius-sm); border: 1px solid var(--border); }
+  .tab-btn {
+    flex: 1;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: var(--font);
+    transition: background 150ms ease, color 150ms ease;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+  .tab-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .tab-panel { display: none; margin-top: 14px; }
+  .tab-panel.active { display: block; }
+
+  .file-input-wrap {
+    display: flex; align-items: center; gap: 10px;
+  }
+  input[type=file] {
+    font-family: var(--font); font-size: 13px; color: var(--muted);
+    max-width: 100%;
+  }
+  input[type=file]::file-selector-button {
+    font-family: var(--font); font-weight: 600; font-size: 13px;
+    padding: 8px 14px; margin-right: 12px;
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--card-2); color: var(--text); cursor: pointer;
+    transition: background 150ms ease;
+  }
+  input[type=file]::file-selector-button:hover { background: var(--border); }
+
+  .btn-secondary {
+    padding: 9px 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--card-2);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: var(--font);
+    cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: background 150ms ease, border-color 150ms ease;
+  }
+  .btn-secondary:hover:not(:disabled) { background: var(--border); }
+  .btn-secondary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .btn-secondary:disabled { opacity: .5; cursor: not-allowed; }
+
+  .camera-thumb {
+    position: relative;
+    width: 96px;
+    aspect-ratio: 3 / 4;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .camera-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .camera-summary-row { display: flex; gap: 14px; align-items: center; }
+  .camera-summary-row .camera-summary-text { flex: 1; min-width: 0; }
+
+  .camera-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: #000;
+  }
+  .camera-overlay[hidden] { display: none; }
+  .camera-fullscreen-media {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    background: #000;
+  }
+  .camera-overlay-top {
+    position: absolute; top: 0; left: 0; right: 0; z-index: 2;
+    padding: max(16px, env(safe-area-inset-top)) 16px 16px;
+    display: flex; justify-content: flex-end;
+  }
+  .camera-icon-btn {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: rgba(0, 0, 0, .45);
+    border: 1px solid rgba(255, 255, 255, .3);
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .camera-icon-btn:hover { background: rgba(0, 0, 0, .65); }
+  .camera-icon-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .camera-hint-overlay {
+    position: absolute; top: max(70px, calc(env(safe-area-inset-top) + 54px)); left: 0; right: 0; z-index: 2;
+    text-align: center; color: #fff; font-size: 13px; line-height: 1.5;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, .7);
+    padding: 0 28px;
+  }
+  .camera-overlay-bottom {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 2;
+    padding: 24px 24px max(24px, env(safe-area-inset-bottom));
+    display: flex; align-items: center; justify-content: center; gap: 20px;
+  }
+  .shutter-btn {
+    width: 70px; height: 70px; border-radius: 50%;
+    background: #fff;
+    border: 4px solid rgba(255, 255, 255, .35);
+    cursor: pointer;
+    transition: transform 100ms ease;
+  }
+  .shutter-btn:hover { border-color: rgba(255, 255, 255, .55); }
+  .shutter-btn:active { transform: scale(.92); }
+  .shutter-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+  .camera-confirm-btn {
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: var(--font);
+    cursor: pointer;
+    border: none;
+  }
+  .camera-confirm-btn--retake { background: rgba(255, 255, 255, .15); color: #fff; border: 1px solid rgba(255, 255, 255, .4); }
+  .camera-confirm-btn--retake:hover { background: rgba(255, 255, 255, .25); }
+  .camera-confirm-btn--use { background: #22C55E; color: #052E17; }
+  .camera-confirm-btn--use:hover { background: #4ADE80; }
+  .camera-confirm-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+  .check-row {
+    display: flex; align-items: flex-start; gap: 10px;
+    margin-top: 12px; cursor: pointer; user-select: none;
+  }
+  .check-row:first-of-type { margin-top: 0; }
+  .check-row input[type=checkbox] {
+    appearance: none; -webkit-appearance: none;
+    width: 20px; height: 20px; min-width: 20px;
+    border: 1.5px solid var(--border); border-radius: 6px;
+    background: var(--card-2); cursor: pointer; margin-top: 1px;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 150ms ease, border-color 150ms ease;
+  }
+  .check-row input[type=checkbox]:checked {
+    background: var(--accent); border-color: var(--accent);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none'%3E%3Cpath d='M5 10.5l3 3 7-7' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: center;
+  }
+  .check-row input[type=checkbox]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .check-row input[type=checkbox]:disabled { opacity: .4; cursor: not-allowed; }
+  .check-row span { font-size: 13.5px; line-height: 1.4; }
+  .check-row:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+
+  #domainWrap { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border); }
+
+  button.primary {
+    margin-top: 20px;
+    width: 100%;
+    padding: 12px 18px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: var(--accent-strong);
+    color: var(--on-accent);
+    font-size: 14.5px;
+    font-weight: 700;
+    font-family: var(--font);
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background 150ms ease, transform 150ms ease;
+  }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button.primary:active:not(:disabled) { transform: scale(.98); }
+  button.primary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  button.primary:disabled { opacity: .55; cursor: not-allowed; }
+
+  .spinner {
+    width: 15px; height: 15px; border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--on-accent) 35%, transparent);
+    border-top-color: var(--on-accent);
+    animation: spin .7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+  .note {
+    display: flex; gap: 8px; align-items: flex-start;
+    font-size: 12px;
+    color: var(--muted);
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    margin-top: 14px;
+  }
+  .note svg { flex-shrink: 0; margin-top: 1px; color: #D97706; }
+
+  .error {
+    display: flex; gap: 8px; align-items: flex-start;
+    color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--danger) 30%, transparent);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    margin-top: 14px;
+    padding: 10px 12px;
+    white-space: pre-wrap;
+  }
+  .error:empty { display: none; }
+
+  .loading {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; color: var(--muted); margin-top: 14px;
+  }
+  .loading .spinner { border-color: color-mix(in srgb, var(--muted) 35%, transparent); border-top-color: var(--muted); }
+
+  #preview {
+    max-width: 100%; width: 220px; aspect-ratio: 1; object-fit: cover;
+    border-radius: var(--radius-sm); margin-top: 12px; display: none;
+    border: 1px solid var(--border);
+  }
+
+  #results { margin-top: 4px; }
+  .section-title {
+    font-size: 14px; font-weight: 700; margin: 24px 0 10px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .section-title .count { color: var(--muted); font-weight: 500; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .match {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--card);
+    text-decoration: none;
+    color: var(--text);
+    display: block;
+    transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+  }
+  .match:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow-md); }
+  .match:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .match img { width: 100%; height: 120px; object-fit: cover; display: block; background: var(--card-2); }
+  .match .info { padding: 10px; }
+  .match .title { font-size: 12.5px; font-weight: 600; line-height: 1.35; max-height: 2.7em; overflow: hidden; }
+  .match .source { font-size: 11px; color: var(--muted); margin-top: 5px; }
+  .match .price { font-size: 13.5px; font-weight: 700; color: var(--accent); margin-top: 5px; font-variant-numeric: tabular-nums; }
+
+  table.ptable { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.ptable th {
+    text-align: left; color: var(--muted); font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .03em; padding: 0 8px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  table.ptable td { padding: 10px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  table.ptable tbody tr { transition: background 150ms ease; }
+  table.ptable tbody tr:hover { background: var(--card-2); }
+  table.ptable tr:last-child td { border-bottom: none; }
+  .col-rank { color: var(--muted); font-size: 12px; width: 24px; font-variant-numeric: tabular-nums; }
+  .col-thumb img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--card-2); display: block; }
+  .col-title a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 13px; }
+  .col-title a:hover { color: var(--accent); }
+  .col-title a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+  .col-title .source { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .col-price { font-weight: 700; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 3px;
+    margin-left: 6px; font-size: 10px; font-weight: 700; color: #052E17;
+    background: var(--success); padding: 2px 7px; border-radius: 999px; vertical-align: middle;
+  }
+
+  details { margin-top: 22px; }
+  details summary {
+    cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted);
+    list-style: none; display: flex; align-items: center; gap: 6px;
+  }
+  details summary::-webkit-details-marker { display: none; }
+  details summary .chev { transition: transform 150ms ease; }
+  details[open] summary .chev { transform: rotate(90deg); }
+  pre.raw {
+    background: var(--card-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px;
+    font-size: 12px;
+    overflow: auto;
+    max-height: 400px;
+    margin-top: 10px;
+    font-family: 'SFMono-Regular', Consolas, Menlo, monospace;
+  }
+
+  .empty-state { text-align: center; padding: 32px 16px; color: var(--muted); font-size: 13.5px; }
+
+  .skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 4px; }
+  .skeleton-card { height: 168px; border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--card-2) 25%, var(--border) 37%, var(--card-2) 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; }
+  @keyframes shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="page-header">
+    <span class="icon-badge" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </span>
+    <h1>Google Lens API Tester</h1>
+  </div>
+  <p class="subtitle">Chạy Google Lens visual search qua <strong>SerpApi</strong> — nhập ảnh, so sánh giá sản phẩm từ các sàn thương mại điện tử.</p>
+
+  <div class="card">
+    <details class="advanced-details">
+      <summary><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Nâng cao: dùng SerpApi key khác (server đã cấu hình sẵn key mặc định)</summary>
+      <div class="advanced-body">
+        <label for="apiKey">SerpApi API Key</label>
+        <input type="password" id="apiKey" placeholder="Dán key riêng nếu muốn ghi đè key mặc định trong .env" autocomplete="off" />
+        <div class="hint">Key nhập ở đây được lưu tạm trong localStorage của trình duyệt và <strong>ưu tiên dùng trước</strong> key mặc định trong <code>.env</code>. Để trống thì dùng key mặc định.</div>
+      </div>
+    </details>
+
+    <fieldset>
+      <legend>Tùy chọn truy vấn</legend>
+      <div class="row">
+        <div>
+          <label for="country">Country (gl)</label>
+          <select id="country">
+            <option value="">Tất cả (không giới hạn quốc gia)</option>
+            <option value="vn" selected>Việt Nam</option>
+            <option value="us">Hoa Kỳ</option>
+            <option value="gb">Anh</option>
+            <option value="jp">Nhật Bản</option>
+            <option value="kr">Hàn Quốc</option>
+            <option value="cn">Trung Quốc</option>
+            <option value="sg">Singapore</option>
+            <option value="th">Thái Lan</option>
+            <option value="in">Ấn Độ</option>
+            <option value="au">Úc</option>
+            <option value="ca">Canada</option>
+            <option value="de">Đức</option>
+            <option value="fr">Pháp</option>
+          </select>
+        </div>
+        <div>
+          <label for="hl">Language (hl)</label>
+          <input type="text" id="hl" placeholder="vd: vi, en" />
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Nguồn ảnh</legend>
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="url" role="tab" aria-selected="true" aria-controls="tab-url">Dán URL ảnh</button>
+        <button class="tab-btn" data-tab="file" role="tab" aria-selected="false" aria-controls="tab-file">Upload file</button>
+        <button class="tab-btn" data-tab="camera" role="tab" aria-selected="false" aria-controls="tab-camera">Quét bằng camera</button>
+      </div>
+
+      <div class="tab-panel active" id="tab-url" role="tabpanel">
+        <label for="imageUrl">URL ảnh</label>
+        <input type="text" id="imageUrl" placeholder="https://example.com/anh.jpg" />
+        <div class="hint">Cách ổn định nhất khi chạy local — SerpApi sẽ tự tải ảnh từ URL này.</div>
+      </div>
+
+      <div class="tab-panel" id="tab-file" role="tabpanel">
+        <label for="imageFile">Chọn file ảnh</label>
+        <div class="file-input-wrap">
+          <input type="file" id="imageFile" accept="image/*" />
+        </div>
+        <img id="preview" alt="Ảnh xem trước đã chọn" />
+        <div class="note">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 9v4m0 4h.01M10.3 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.7 3.86a2 2 0 00-3.4 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Upload file chỉ hoạt động nếu server này truy cập được từ Internet (vd: chạy qua <code>ngrok</code>), vì SerpApi cần tải lại ảnh từ máy chủ Google. Nếu bạn chỉ chạy <code>localhost</code>, hãy dùng tab "Dán URL ảnh".</span>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-camera" role="tabpanel">
+        <div id="cameraSummary"></div>
+        <div class="note">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 9v4m0 4h.01M10.3 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.7 3.86a2 2 0 00-3.4 0z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Cũng như Upload file, ảnh chụp chỉ tra cứu được nếu server này truy cập được từ Internet (vd: qua <code>ngrok</code>). Trên <code>localhost</code>, hãy dùng tab "Dán URL ảnh".</span>
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Lọc kết quả</legend>
+      <label class="check-row">
+        <input type="checkbox" id="ecommerceOnly" checked />
+        <span>Chỉ lấy kết quả từ các trang thương mại điện tử (để so sánh giá)</span>
+      </label>
+      <label class="check-row">
+        <input type="checkbox" id="requirePrice" checked />
+        <span>Chỉ hiện sản phẩm có giá niêm yết</span>
+      </label>
+      <div id="domainWrap">
+        <label for="domains">Danh sách domain cho phép (phân tách bằng dấu phẩy)</label>
+        <input type="text" id="domains" value="shopee, lazada, tiki, sendo, amazon, ebay, aliexpress, alibaba, walmart, etsy, target, bestbuy, fptshop, thegioididong, dienmayxanh, cellphones, hasaki, chotot, nguyenkim" />
+        <div class="hint">Kết quả có domain (hoặc nguồn) chứa 1 trong các từ trên, hoặc có sẵn trường giá, sẽ được giữ lại.</div>
+      </div>
+    </fieldset>
+
+    <button class="primary" id="submitBtn">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4.3-4.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      Tra cứu Google Lens
+    </button>
+    <div class="error" id="errorBox" role="alert" aria-live="assertive"></div>
+    <div class="loading" id="loadingBox" style="display:none;" role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span><span id="loadingText">Đang gọi SerpApi…</span>
+    </div>
+  </div>
+
+  <div id="results" aria-live="polite"></div>
+</div>
+
+<div id="cameraOverlay" class="camera-overlay" hidden>
+  <video id="cameraVideo" autoplay playsinline muted class="camera-fullscreen-media"></video>
+  <img id="cameraPreviewFull" alt="Ảnh vừa chụp" class="camera-fullscreen-media" style="display:none;" />
+  <canvas id="cameraCanvas" style="display:none;"></canvas>
+
+  <div class="camera-overlay-top">
+    <button type="button" class="camera-icon-btn" id="cameraCloseBtn" aria-label="Đóng camera">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <div class="camera-hint-overlay" id="cameraHint" role="status" aria-live="polite"></div>
+
+  <div class="camera-overlay-bottom" id="captureControls">
+    <button type="button" class="shutter-btn" id="captureBtn" aria-label="Chụp ảnh"></button>
+  </div>
+  <div class="camera-overlay-bottom" id="confirmControls" style="display:none;">
+    <button type="button" class="camera-confirm-btn camera-confirm-btn--retake" id="retakeBtn">Chụp lại</button>
+    <button type="button" class="camera-confirm-btn camera-confirm-btn--use" id="useCaptureBtn">Dùng ảnh này</button>
+  </div>
+</div>
+
+<script>
+const els = {
+  apiKey: document.getElementById('apiKey'),
+  country: document.getElementById('country'),
+  hl: document.getElementById('hl'),
+  imageUrl: document.getElementById('imageUrl'),
+  imageFile: document.getElementById('imageFile'),
+  preview: document.getElementById('preview'),
+  cameraOverlay: document.getElementById('cameraOverlay'),
+  cameraVideo: document.getElementById('cameraVideo'),
+  cameraPreviewFull: document.getElementById('cameraPreviewFull'),
+  cameraCanvas: document.getElementById('cameraCanvas'),
+  cameraCloseBtn: document.getElementById('cameraCloseBtn'),
+  captureBtn: document.getElementById('captureBtn'),
+  retakeBtn: document.getElementById('retakeBtn'),
+  useCaptureBtn: document.getElementById('useCaptureBtn'),
+  captureControls: document.getElementById('captureControls'),
+  confirmControls: document.getElementById('confirmControls'),
+  cameraHint: document.getElementById('cameraHint'),
+  cameraSummary: document.getElementById('cameraSummary'),
+  ecommerceOnly: document.getElementById('ecommerceOnly'),
+  requirePrice: document.getElementById('requirePrice'),
+  domains: document.getElementById('domains'),
+  domainWrap: document.getElementById('domainWrap'),
+  submitBtn: document.getElementById('submitBtn'),
+  errorBox: document.getElementById('errorBox'),
+  loadingBox: document.getElementById('loadingBox'),
+  loadingText: document.getElementById('loadingText'),
+  results: document.getElementById('results'),
+};
+
+// Restore saved key
+els.apiKey.value = localStorage.getItem('serpapi_key') || '';
+els.apiKey.addEventListener('input', () => localStorage.setItem('serpapi_key', els.apiKey.value));
+
+// Tabs
+let activeTab = 'url';
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    activeTab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      const isActive = b === btn;
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-selected', String(isActive));
+    });
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + activeTab));
+
+    if (activeTab === 'camera') {
+      openCameraOverlay();
+    }
+  });
+});
+
+// Camera capture (full-screen overlay, like a phone camera app)
+let cameraStream = null;
+let capturedBlob = null;
+
+function renderCameraSummaryIdle() {
+  els.cameraSummary.innerHTML = `
+    <p class="hint" style="margin:0 0 10px;">Chưa có ảnh nào được chụp.</p>
+    <button type="button" class="btn-secondary" id="openCameraBtn">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8a2 2 0 012-2h1.5l1-1.5h7l1 1.5H18a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2V8z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" stroke="currentColor" stroke-width="2"/></svg>
+      Mở camera
+    </button>`;
+  document.getElementById('openCameraBtn').addEventListener('click', openCameraOverlay);
+}
+
+function renderCameraSummaryCaptured(previewUrl) {
+  els.cameraSummary.innerHTML = `
+    <div class="camera-summary-row">
+      <div class="camera-thumb"><img src="${previewUrl}" alt="Ảnh đã chụp" /></div>
+      <div class="camera-summary-text">
+        <p class="hint" style="margin:0 0 8px;">Đã chụp ảnh. Bấm "Tra cứu Google Lens" bên dưới để tìm kiếm.</p>
+        <button type="button" class="btn-secondary" id="retakeSummaryBtn">Chụp lại</button>
+      </div>
+    </div>`;
+  document.getElementById('retakeSummaryBtn').addEventListener('click', openCameraOverlay);
+}
+
+renderCameraSummaryIdle();
+
+function showLiveView() {
+  els.cameraVideo.style.display = 'block';
+  els.cameraPreviewFull.style.display = 'none';
+  els.captureControls.style.display = 'flex';
+  els.confirmControls.style.display = 'none';
+}
+
+function showConfirmView() {
+  els.cameraVideo.style.display = 'none';
+  els.cameraPreviewFull.style.display = 'block';
+  els.captureControls.style.display = 'none';
+  els.confirmControls.style.display = 'flex';
+}
+
+async function openCameraOverlay() {
+  els.cameraOverlay.hidden = false;
+  document.body.style.overflow = 'hidden';
+  showLiveView();
+  els.cameraHint.textContent = 'Đang mở camera...';
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment' },
+      audio: false,
+    });
+    els.cameraVideo.srcObject = cameraStream;
+    els.cameraHint.textContent = 'Đưa vật cần tìm vào khung hình rồi bấm nút chụp.';
+  } catch (err) {
+    els.cameraHint.textContent = 'Không thể truy cập camera: ' + err.message + '. Hãy cấp quyền camera cho trình duyệt.';
+  }
+}
+
+function stopCamera() {
+  if (cameraStream) {
+    cameraStream.getTracks().forEach(track => track.stop());
+    cameraStream = null;
+  }
+  els.cameraVideo.srcObject = null;
+}
+
+function closeCameraOverlay() {
+  stopCamera();
+  els.cameraOverlay.hidden = true;
+  document.body.style.overflow = '';
+}
+
+els.cameraCloseBtn.addEventListener('click', closeCameraOverlay);
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !els.cameraOverlay.hidden) closeCameraOverlay();
+});
+
+els.captureBtn.addEventListener('click', () => {
+  const video = els.cameraVideo;
+  if (!video.videoWidth) return;
+  els.cameraCanvas.width = video.videoWidth;
+  els.cameraCanvas.height = video.videoHeight;
+  const ctx = els.cameraCanvas.getContext('2d');
+  ctx.drawImage(video, 0, 0);
+  els.cameraCanvas.toBlob(blob => {
+    if (!blob) return;
+    capturedBlob = blob;
+    els.cameraPreviewFull.src = URL.createObjectURL(blob);
+    showConfirmView();
+    stopCamera();
+  }, 'image/jpeg', 0.92);
+});
+
+els.retakeBtn.addEventListener('click', () => {
+  openCameraOverlay();
+});
+
+els.useCaptureBtn.addEventListener('click', () => {
+  renderCameraSummaryCaptured(els.cameraPreviewFull.src);
+  closeCameraOverlay();
+});
+
+els.imageFile.addEventListener('change', () => {
+  const file = els.imageFile.files[0];
+  if (!file) { els.preview.style.display = 'none'; return; }
+  els.preview.src = URL.createObjectURL(file);
+  els.preview.style.display = 'block';
+});
+
+els.ecommerceOnly.addEventListener('change', () => {
+  els.domainWrap.style.display = els.ecommerceOnly.checked ? 'block' : 'none';
+  els.requirePrice.disabled = !els.ecommerceOnly.checked;
+});
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function formatPrice(item) {
+  if (item.price && item.price.value) return item.price.value;
+  if (item.price && typeof item.price.extracted_value === 'number') return item.price.extracted_value;
+  return null;
+}
+
+function getHostnameLabel(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
+}
+
+function renderProductTable(title, items) {
+  if (!items || !items.length) return '';
+  const rows = items.map((m, i) => {
+    const price = formatPrice(m);
+    const cheapest = i === 0 && price ? '<span class="badge">Rẻ nhất</span>' : '';
+    return `
+      <tr>
+        <td class="col-rank">${i + 1}</td>
+        <td class="col-thumb"><img src="${escapeHtml(m.thumbnail || '')}" alt="" loading="lazy" onerror="this.style.opacity=0" /></td>
+        <td class="col-title">
+          <a href="${escapeHtml(m.link || '#')}" target="_blank" rel="noopener">${escapeHtml(m.title || 'Không có tiêu đề')}</a>
+          <div class="source">${escapeHtml(m.source || getHostnameLabel(m.link))}</div>
+        </td>
+        <td class="col-price">${price ? escapeHtml(price) : '<span class="hint">—</span>'} ${cheapest}</td>
+      </tr>`;
+  }).join('');
+
+  return `
+    <div class="section-title">${escapeHtml(title)} <span class="count">(${items.length})</span></div>
+    <div class="card" style="overflow-x:auto; padding:16px;">
+      <table class="ptable">
+        <thead><tr><th scope="col"></th><th scope="col"></th><th scope="col">Sản phẩm</th><th scope="col">Giá</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+function renderMatches(title, items) {
+  if (!items || !items.length) return '';
+  const cards = items.slice(0, 24).map(m => `
+    <a class="match" href="${escapeHtml(m.link || '#')}" target="_blank" rel="noopener">
+      <img src="${escapeHtml(m.thumbnail || '')}" alt="" loading="lazy" onerror="this.style.opacity=0" />
+      <div class="info">
+        <div class="title">${escapeHtml(m.title || 'Không có tiêu đề')}</div>
+        <div class="source">${escapeHtml(m.source || '')}</div>
+        ${formatPrice(m) ? `<div class="price">${escapeHtml(formatPrice(m))}</div>` : ''}
+      </div>
+    </a>
+  `).join('');
+  return `<div class="section-title">${escapeHtml(title)} <span class="count">(${items.length})</span></div><div class="grid">${cards}</div>`;
+}
+
+function renderResults(data, ecommerceMode) {
+  let html = '';
+
+  if (ecommerceMode) {
+    html += renderProductTable('So sánh giá — Visual Matches (đã lọc TMĐT)', data.visual_matches);
+    html += renderProductTable('So sánh giá — Shopping Results', data.shopping_results);
+  } else {
+    html += renderMatches('Kết quả tương tự (Visual Matches)', data.visual_matches);
+    html += renderMatches('Sản phẩm liên quan (Shopping Results)', data.shopping_results);
+  }
+
+  if (data.knowledge_graph) {
+    const kg = data.knowledge_graph;
+    html += `<div class="section-title">Knowledge Graph</div>
+      <div class="card">
+        <strong>${escapeHtml(kg.title || '')}</strong>
+        <div class="hint">${escapeHtml(kg.subtitle || kg.description || '')}</div>
+      </div>`;
+  }
+
+  html += `<details><summary><svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Xem JSON gốc trả về từ SerpApi</summary><pre class="raw">${escapeHtml(JSON.stringify(data, null, 2))}</pre></details>`;
+
+  els.results.innerHTML = html || `<div class="empty-state">Không có kết quả nào phù hợp bộ lọc.<br/>Thử bỏ "Chỉ hiện sản phẩm có giá" hoặc mở rộng danh sách domain.</div>`;
+}
+
+function renderSkeleton() {
+  els.results.innerHTML = `
+    <div class="section-title">Đang tải kết quả…</div>
+    <div class="skeleton-grid">
+      ${Array.from({ length: 8 }).map(() => '<div class="skeleton-card"></div>').join('')}
+    </div>`;
+}
+
+async function uploadFileAndGetUrl(file, filename) {
+  const form = new FormData();
+  form.append('image', file, filename || file.name || 'upload.jpg');
+  const res = await fetch('/api/upload', { method: 'POST', body: form });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Upload thất bại');
+  return data.url;
+}
+
+els.submitBtn.addEventListener('click', async () => {
+  els.errorBox.textContent = '';
+  els.results.innerHTML = '';
+
+  const apiKey = els.apiKey.value.trim();
+
+  let imageUrl = '';
+  try {
+    if (activeTab === 'url') {
+      imageUrl = els.imageUrl.value.trim();
+      if (!imageUrl) {
+        els.errorBox.textContent = 'Vui lòng nhập URL ảnh.';
+        return;
+      }
+    } else if (activeTab === 'file') {
+      const file = els.imageFile.files[0];
+      if (!file) {
+        els.errorBox.textContent = 'Vui lòng chọn file ảnh.';
+        return;
+      }
+      els.loadingBox.style.display = 'flex';
+      els.loadingText.textContent = 'Đang upload ảnh...';
+      imageUrl = await uploadFileAndGetUrl(file);
+    } else {
+      if (!capturedBlob) {
+        els.errorBox.textContent = 'Vui lòng chụp ảnh bằng camera trước.';
+        return;
+      }
+      els.loadingBox.style.display = 'flex';
+      els.loadingText.textContent = 'Đang upload ảnh...';
+      imageUrl = await uploadFileAndGetUrl(capturedBlob, 'camera-capture.jpg');
+    }
+
+    els.submitBtn.disabled = true;
+    els.loadingBox.style.display = 'flex';
+    els.loadingText.textContent = 'Đang gọi SerpApi…';
+    renderSkeleton();
+
+    const ecommerceOnly = els.ecommerceOnly.checked;
+    const requirePrice = ecommerceOnly && els.requirePrice.checked;
+    const domains = els.domains.value.split(',').map(s => s.trim()).filter(Boolean);
+
+    const res = await fetch('/api/lens', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageUrl,
+        apiKey,
+        country: els.country.value.trim(),
+        hl: els.hl.value.trim(),
+        ecommerceOnly,
+        requirePrice,
+        domains,
+      }),
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error ? JSON.stringify(data.error) : 'Lỗi không xác định từ SerpApi');
+    }
+
+    renderResults(data, ecommerceOnly);
+  } catch (err) {
+    els.results.innerHTML = '';
+    els.errorBox.textContent = 'Lỗi: ' + err.message;
+  } finally {
+    els.submitBtn.disabled = false;
+    els.loadingBox.style.display = 'none';
+  }
+});
+</script>
+</body>
+</html>

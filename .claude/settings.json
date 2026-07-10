@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm -v)",
+      "Bash(npm install *)",
+      "Bash(node -c server.js)",
+      "Bash(node -e ' *)",
+      "Bash(node --check _tmp_script_check.js)",
+      "Bash(rm _tmp_script_check.js)",
+      "Bash(powershell -NoProfile -Command 'Get-Process node -ErrorAction SilentlyContinue | Where-Object {$_.Id -ne __TRACKED_VAR__} | Stop-Process -Force')",
+      "Bash(rm -f server.log)",
+      "Bash(uipro init *)",
+      "Bash(python \"./.claude/skills/ui-ux-pro-max/scripts/search.py\" \"developer tool API tester utility minimal clean dashboard\" --design-system -p \"Google Lens API Tester\")",
+      "Bash(yarn -v)",
+      "Bash(corepack --version)",
+      "Bash(yarn install *)",
+      "Bash(yarn add *)"
+    ]
+  }
+}
